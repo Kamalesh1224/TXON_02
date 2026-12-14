@@ -1,93 +1,157 @@
--- TXON Task 02: SQL Data Extraction & Aggregation
--- Database: SQLite. Import retail_sales_raw.csv as table retail_sales.
+-- TXON Internship - Week 2
+-- Task: SQL Data Extraction and Aggregation
+-- Database: Oracle 10g
 
--- 1. Basic inspection
-SELECT * FROM retail_sales LIMIT 10;
-SELECT COUNT(*) AS row_count FROM retail_sales;
-SELECT Region, COUNT(*) AS line_items
-FROM retail_sales GROUP BY Region ORDER BY line_items DESC;
+-- 1. Basic Inspection
 
--- 2. Filter and sort
-SELECT Order_ID, Order_Date, Region, Category, Sales, Profit
-FROM retail_sales
-WHERE Sales > 500
-ORDER BY Sales DESC
-LIMIT 20;
+SELECT * FROM RETAIL_SALES WHERE ROWNUM <= 10;
 
--- 3. Aggregations
-SELECT Category, ROUND(SUM(Sales),2) AS total_sales,
-       ROUND(SUM(Profit),2) AS total_profit,
-       ROUND(AVG(Sales),2) AS avg_line_sales,
-       COUNT(*) AS line_items
-FROM retail_sales
-GROUP BY Category
-ORDER BY total_sales DESC;
+SELECT COUNT(*) AS TOTAL_RECORDS
+FROM RETAIL_SALES;
 
--- 4. HAVING
-SELECT Region, ROUND(SUM(Sales),2) AS total_sales
-FROM retail_sales
-GROUP BY Region
-HAVING SUM(Sales) > 10000
-ORDER BY total_sales DESC;
-
--- 5. Monthly sales trend (SQLite)
-SELECT strftime('%Y-%m', Order_Date) AS order_month,
-       ROUND(SUM(Sales),2) AS monthly_sales
-FROM retail_sales
-GROUP BY order_month
-ORDER BY order_month;
-
--- 6. Create a customer dimension
-DROP TABLE IF EXISTS customers;
-
-CREATE TABLE customers AS
-SELECT
-    TRIM(Customer_Name) AS Customer_Name
-FROM retail_sales
-WHERE Customer_Name IS NOT NULL
-  AND TRIM(Customer_Name) <> ''
-GROUP BY TRIM(Customer_Name);
+SELECT REGION, COUNT(*) AS TOTAL_RECORDS
+FROM RETAIL_SALES
+GROUP BY REGION
+ORDER BY TOTAL_RECORDS DESC;
 
 
--- 7. Create an order summary
-DROP TABLE IF EXISTS orders;
+-- 2. Filtering and Sorting
 
-CREATE TABLE orders AS
-SELECT
-    Order_ID,
-    MIN(Order_Date) AS Order_Date,
-    TRIM(Customer_Name) AS Customer_Name,
-    SUM(Sales) AS Order_Sales,
-    SUM(Profit) AS Order_Profit
-FROM retail_sales
-GROUP BY Order_ID, TRIM(Customer_Name);
+SELECT ORDER_ID, ORDER_DATE, REGION, CATEGORY, SALES, PROFIT
+FROM RETAIL_SALES
+WHERE SALES > 500
+ORDER BY SALES DESC;
+
+SELECT ORDER_ID, SALES
+FROM RETAIL_SALES
+ORDER BY SALES DESC;
 
 
--- 8. INNER JOIN: Top customers by spend
-SELECT
-    c.Customer_Name,
-    COUNT(DISTINCT o.Order_ID) AS total_orders,
-    ROUND(SUM(o.Order_Sales), 2) AS total_spend
-FROM customers c
-INNER JOIN orders o
-    ON c.Customer_Name = o.Customer_Name
-GROUP BY c.Customer_Name
-ORDER BY total_spend DESC
-LIMIT 10;
+-- 3. Top 20 Sales Records
+
+SELECT *
+FROM (
+    SELECT ORDER_ID, ORDER_DATE, REGION, CATEGORY, SALES, PROFIT
+    FROM RETAIL_SALES
+    ORDER BY SALES DESC
+)
+WHERE ROWNUM <= 20;
 
 
--- 9. LEFT JOIN: Keep every customer
-SELECT
-    c.Customer_Name,
-    COUNT(DISTINCT o.Order_ID) AS total_orders,
-    COALESCE(ROUND(SUM(o.Order_Sales), 2), 0) AS total_spend
-FROM customers c
-LEFT JOIN orders o
-    ON c.Customer_Name = o.Customer_Name
-GROUP BY c.Customer_Name
-ORDER BY total_spend DESC;
+-- 4. Category-wise Aggregation
 
--- 10. Data quality checks
-SELECT COUNT(*) AS null_sales_rows FROM retail_sales WHERE Sales IS NULL;
-SELECT COUNT(*) AS blank_customer_names
-FROM retail_sales WHERE TRIM(Customer_Name) = '';
+SELECT CATEGORY,
+       ROUND(SUM(SALES), 2) AS TOTAL_SALES,
+       ROUND(SUM(PROFIT), 2) AS TOTAL_PROFIT,
+       ROUND(AVG(SALES), 2) AS AVG_SALES,
+       COUNT(*) AS TOTAL_RECORDS
+FROM RETAIL_SALES
+GROUP BY CATEGORY
+ORDER BY TOTAL_SALES DESC;
+
+
+-- 5. Region-wise Aggregation
+
+SELECT REGION,
+       COUNT(*) AS TOTAL_RECORDS,
+       ROUND(SUM(SALES), 2) AS TOTAL_SALES,
+       ROUND(SUM(PROFIT), 2) AS TOTAL_PROFIT
+FROM RETAIL_SALES
+GROUP BY REGION
+ORDER BY TOTAL_SALES DESC;
+
+
+-- 6. HAVING Clause
+
+SELECT REGION,
+       ROUND(SUM(SALES), 2) AS TOTAL_SALES
+FROM RETAIL_SALES
+GROUP BY REGION
+HAVING SUM(SALES) > 10000
+ORDER BY TOTAL_SALES DESC;
+
+
+-- 7. Monthly Sales Analysis
+
+SELECT TO_CHAR(ORDER_DATE, 'YYYY-MM') AS ORDER_MONTH,
+       ROUND(SUM(SALES), 2) AS MONTHLY_SALES,
+       ROUND(SUM(PROFIT), 2) AS MONTHLY_PROFIT
+FROM RETAIL_SALES
+GROUP BY TO_CHAR(ORDER_DATE, 'YYYY-MM')
+ORDER BY ORDER_MONTH;
+
+
+-- 8. Create CUSTOMERS Table
+
+CREATE TABLE CUSTOMERS AS
+SELECT CUSTOMER_ID,
+       MAX(CUSTOMER_NAME) AS CUSTOMER_NAME,
+       MAX(SEGMENT) AS SEGMENT
+FROM RETAIL_SALES
+GROUP BY CUSTOMER_ID;
+
+
+-- 9. Create ORDERS Table
+
+CREATE TABLE ORDERS AS
+SELECT ORDER_ID,
+       MIN(ORDER_DATE) AS ORDER_DATE,
+       CUSTOMER_ID,
+       SUM(SALES) AS ORDER_SALES,
+       SUM(PROFIT) AS ORDER_PROFIT
+FROM RETAIL_SALES
+GROUP BY ORDER_ID, CUSTOMER_ID;
+
+
+-- 10. INNER JOIN
+
+SELECT C.CUSTOMER_ID,
+       C.CUSTOMER_NAME,
+       COUNT(DISTINCT O.ORDER_ID) AS TOTAL_ORDERS,
+       ROUND(SUM(O.ORDER_SALES), 2) AS TOTAL_SPEND
+FROM CUSTOMERS C
+INNER JOIN ORDERS O
+ON C.CUSTOMER_ID = O.CUSTOMER_ID
+GROUP BY C.CUSTOMER_ID, C.CUSTOMER_NAME
+ORDER BY TOTAL_SPEND DESC;
+
+
+-- 11. Top 10 Customers
+
+SELECT *
+FROM (
+    SELECT C.CUSTOMER_ID,
+           C.CUSTOMER_NAME,
+           COUNT(DISTINCT O.ORDER_ID) AS TOTAL_ORDERS,
+           ROUND(SUM(O.ORDER_SALES), 2) AS TOTAL_SPEND
+    FROM CUSTOMERS C
+    INNER JOIN ORDERS O
+    ON C.CUSTOMER_ID = O.CUSTOMER_ID
+    GROUP BY C.CUSTOMER_ID, C.CUSTOMER_NAME
+    ORDER BY TOTAL_SPEND DESC
+)
+WHERE ROWNUM <= 10;
+
+
+-- 12. LEFT JOIN
+
+SELECT C.CUSTOMER_ID,
+       C.CUSTOMER_NAME,
+       COUNT(DISTINCT O.ORDER_ID) AS TOTAL_ORDERS,
+       NVL(ROUND(SUM(O.ORDER_SALES), 2), 0) AS TOTAL_SPEND
+FROM CUSTOMERS C
+LEFT JOIN ORDERS O
+ON C.CUSTOMER_ID = O.CUSTOMER_ID
+GROUP BY C.CUSTOMER_ID, C.CUSTOMER_NAME
+ORDER BY TOTAL_SPEND DESC;
+
+
+-- 13. Data Quality Checks
+
+SELECT COUNT(*) AS NULL_SALES_ROWS
+FROM RETAIL_SALES
+WHERE SALES IS NULL;
+
+SELECT COUNT(*) AS NULL_CUSTOMER_ROWS
+FROM RETAIL_SALES
+WHERE CUSTOMER_NAME IS NULL;
